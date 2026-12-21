@@ -1,27 +1,37 @@
 # url-guard project guidelines
 
-SSRF guard for server-side fetches of user-supplied URLs: blocks non-http(s)/credentialed/disallowed-port URLs, localhost + internal-suffix hosts, and IP literals or DNS resolutions in private/reserved ranges (IPv4 + rigorous IPv6).
+`@andrewpopov/url-guard`: SSRF preflight guard for server-side fetches of user-supplied URLs. One entry point (`src/index.ts`), no runtime dependencies (Node `dns` and `net`). Behaviour and exports: the README `## API`. Fleet-wide boundaries and the catalog entry: `packages-meta`.
 
-This is a package in the shared fleet documented by `packages-meta`. Fleet-wide
-architecture, maturity criteria, and composition rules live there; personal
-workflow standards load from `agent_brain` via the directory tree.
+## Commands and gates
 
-## Source of truth
+Run each through `lane run --repo url-guard --lane <lane> -- <cmd>` (`~/proj/CLAUDE.md`, *Tests and lanes*).
 
-- This package's source and packed exports are authoritative for its behavior.
-- `packages-meta` owns cross-package boundaries and the catalog entry.
-- `agent_brain/knowledge/shared-package-standards.md` governs code standards;
-  `CONTRIBUTING.md` and `RELEASING.md` in this repo govern contribution and
-  release mechanics.
+| Command | What it does |
+|---|---|
+| `npm run typecheck` | `tsc --noEmit -p tsconfig.typecheck.json` |
+| `npm test` | `vitest run` (`src/__tests__/index.test.ts`) |
+| `npm run compile` | `tsc` into `dist/` |
+| `npm run verify:dist-fresh` | fails when committed `dist/` differs from a fresh compile |
+| `npm run verify:pack` | packs the tarball, installs it in a throwaway project, checks CJS and ESM named exports |
+| `npm run verify` | typecheck, test, compile, verify:dist-fresh, verify:pack, in that order |
+| `npm run release:check` / `release:hygiene` | release-kit gates (see `RELEASING.md`) |
 
-## Rules
+`.githooks/pre-push` (enabled by `npm run hooks`) runs `npm install --prefer-offline`, fails if the lockfile moves, runs `deploy-kit verify-pins`, then `npm run verify`. `.github/workflows/ci.yml` runs typecheck, test, verify:pack, a `git diff --exit-code dist` after compile, and `release:hygiene` on pull requests.
 
-- Packages own reusable mechanism; consuming applications own product policy,
-  storage, routing, authorization enforcement, and operational authority.
-- Prefer typed contracts and host adapters over package-to-package runtime
-  dependencies.
-- Keep the public API surface deliberate: every export is a compatibility
-  commitment. Follow the release flow in `RELEASING.md` (patch-note fragments,
-  version gates) for any user-visible change.
-- Run the repo's verification gate (see `package.json` scripts / CI) before
-  calling work done.
+## Architecture rules
+
+- `src/index.ts` is the only entry point. Every export is a compatibility commitment.
+- Zero runtime dependencies: only Node built-ins.
+- `dist/` is committed and must match `src/`; recompile before pushing a source change.
+- The guard is a preflight, not a pinned transport: do not describe it as a complete SSRF boundary.
+- IPv6 is default-deny outside `2000::/3`; unparseable input fails closed.
+
+## Conventions
+
+- A user-visible change adds a fragment under `.changes/unreleased/` (`RELEASING.md`, `.changes/README.md`).
+- Code standards: `agent_brain/knowledge/shared-package-standards.md`. Contribution and release mechanics: `CONTRIBUTING.md`, `RELEASING.md`.
+
+## Pointers
+
+- `README.md` `## API`: exports, options, errors.
+- `packages-meta`: fleet architecture and composition rules.
